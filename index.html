@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>For Sumi Lee — Eternal Journey</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@300;500&family=Cinzel:wght@400&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-dark: #020202;
+            --text-main: #e8e8e8;
+            --accent-gold: #d4af37;
+            --glare-color: rgba(255, 255, 255, 0.08);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: 'Cormorant Garamond', serif;
+            height: 100vh; width: 100vw;
+            overflow: hidden;
+            user-select: none;
+            touch-action: none;
+        }
+
+        /* --- VISUAL EFFECTS LAYER --- */
+        #canvas-bg { position: fixed; top: 0; left: 0; z-index: 1; pointer-events: none; }
+        #vignette {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, transparent 10%, rgba(0,0,0,0.95) 100%);
+            z-index: 5; pointer-events: none;
+        }
+        #glare {
+            position: fixed; top: -50%; left: -50%; width: 200%; height: 200%;
+            background: radial-gradient(circle at center, var(--glare-color) 0%, transparent 45%);
+            z-index: 6; pointer-events: none; opacity: 0;
+            mix-blend-mode: screen;
+        }
+
+        @keyframes sweep {
+            0% { transform: translate(-15%, -15%) scale(1); opacity: 0; }
+            30% { opacity: 0.5; }
+            100% { transform: translate(15%, 15%) scale(1.1); opacity: 0; }
+        }
+
+        /* --- NAVIGATION UI --- */
+        #header-ui {
+            position: fixed; top: 30px; left: 0; width: 100%; text-align: center;
+            z-index: 100; font-family: 'Cinzel', serif; font-size: 0.6rem; 
+            letter-spacing: 0.5em; color: var(--accent-gold); opacity: 0.6;
+        }
+
+        #hint {
+            position: fixed; bottom: 40px; width: 100%; text-align: center;
+            font-family: 'Cinzel', serif; font-size: 0.55rem; letter-spacing: 0.3em;
+            color: rgba(255,255,255,0.4); z-index: 100; animation: breathe 3s infinite;
+        }
+
+        /* --- MAIN CONTENT ENGINE (THE CENTER) --- */
+        .master-container {
+            position: relative;
+            z-index: 20;
+            height: 100vh;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center; /* Vertikal Tengah */
+            align-items: center;     /* Horizontal Tengah */
+            text-align: center;
+            padding: 0 15%;
+        }
+
+        .content-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 25px; /* Jarak antara Foto dan Teks */
+            width: 100%;
+        }
+
+        /* Foto Styling */
+        .photo-wrapper {
+            position: relative;
+            width: 200px;
+            height: auto;
+            perspective: 1000px;
+        }
+
+        .polaroid {
+            width: 100%;
+            background: #fff;
+            padding: 10px 10px 35px 10px;
+            box-shadow: 0 15px 50px rgba(0,0,0,0.8);
+            opacity: 0;
+            transform: scale(0.9) rotate(-2deg);
+            transition: 2s cubic-bezier(0.2, 0.8, 0.2, 1.1);
+        }
+        .polaroid img { width: 100%; display: block; }
+        .polaroid.active { opacity: 1; transform: scale(1) rotate(0deg); }
+
+        /* Text Styling */
+        .text-box {
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 1.5s ease;
+            width: 100%;
+        }
+        .text-box.active { opacity: 1; transform: translateY(0); }
+        
+        .en { font-size: 1.3rem; line-height: 1.5; margin-bottom: 12px; font-style: italic; color: #fff; }
+        .kr { font-family: 'Noto Serif KR', serif; font-size: 0.8rem; opacity: 0.5; letter-spacing: 0.05em; color: #ccc; }
+
+        /* Choice UI */
+        .choice-ui {
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 20px;
+            width: 100%;
+            max-width: 250px;
+        }
+        .choice-btn {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(212,175,55,0.3);
+            color: #d4af37;
+            padding: 12px 15px;
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: 0.4s;
+            letter-spacing: 0.1em;
+        }
+        .choice-btn:active { background: var(--accent-gold); color: #000; }
+
+        .signature {
+            margin-top: 40px; font-family: 'Cinzel', serif; font-size: 0.6rem;
+            letter-spacing: 0.3em; color: var(--accent-gold); opacity: 0;
+            transition: 3s; line-height: 2; display: none;
+        }
+
+        @keyframes breathe { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.6; } }
+        
+        #gate {
+            position: fixed; width: 100%; height: 100%; background: #000;
+            z-index: 500; display: flex; justify-content: center; align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+    <audio id="music" loop><source src="music.mp3" type="audio/mpeg"></audio>
+
+    <div id="gate" onclick="initStory()">
+        <button style="background:none; border:1px solid #444; color:#888; padding:15px 40px; cursor:pointer; letter-spacing:0.5em; font-family:'Cinzel'; font-size:0.7rem;">ENTER</button>
+    </div>
+
+    <canvas id="canvas-bg"></canvas>
+    <div id="glare"></div>
+    <div id="vignette"></div>
+    <div id="header-ui">ACT I</div>
+
+    <div class="master-container">
+        <div class="content-group">
+            <div class="photo-wrapper">
+                <div class="polaroid" id="img-her"><img src="her.jpeg"></div>
+                <div class="polaroid" id="img-me" style="position: absolute; top:0;"><img src="me.jpeg"></div>
+            </div>
+
+            <div class="text-box" id="text-engine">
+                <p class="en" id="en-text"></p>
+                <p class="kr" id="kr-text"></p>
+                
+                <div class="choice-ui" id="choice-box">
+                    <button class="choice-btn" onclick="nextScene()" id="opt1"></button>
+                    <button class="choice-btn" onclick="nextScene()" id="opt2"></button>
+                </div>
+
+                <div class="signature" id="final-sig">
+                    Lara Setia Ageng S.S<br>
+                    Jakarta, February 2026
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="hint">TAP TO PROGRESS</div>
+
+    <script>
+        // Masukkan data 58 Scene di sini
+        const script = [
+            { act: "ACT I", en: "Total: 58 Scenes", kr: "(Quiet Start)", type: "tap" },
+            { act: "ACT I", en: "ACT I — THE QUIET BEGINNING", kr: "Chapter One — Before I Meant To", type: "tap" },
+            { act: "ACT I", en: "Scene 1", kr: "(no text — black screen, quiet pause)", type: "tap" },
+            { act: "ACT I", en: "In a world that feels a little broken,", kr: "조금은 망가진 것처럼 느껴지는 세상 속에서,", type: "tap" },
+            { act: "ACT I", en: "there are still moments worth holding.", kr: "그래도 붙잡고 싶은 순간들이 있어요.", type: "tap" },
+            { act: "ACT I", en: "I didn’t plan for this.", kr: "사실, 이건 계획된 일이 아니었어요.", type: "tap" },
+            { act: "ACT I", en: "I didn’t expect that someone,", kr: "어떤 한 사람이,", type: "tap" },
+            { act: "ACT I", en: "so far away,", kr: "이렇게 멀리 있는 사람이,", type: "tap" },
+            { act: "ACT I", en: "could feel this close.", kr: "이렇게 가까이 느껴질 줄은 몰랐어요.", type: "tap" },
+            { act: "ACT I", en: "This wasn’t something I was looking for.", kr: "찾고 있던 감정은 아니었어요.", type: "tap" },
+            
+            { act: "ACT II", en: "Different places.", kr: "서로 다른 장소에서,", type: "choice", opt: ["Still here?", "Keep reading?"], img: "her" },
+            { act: "ACT II", en: "Different nights.", kr: "서로 다른 밤을 보내고,", type: "tap" },
+            { act: "ACT II", en: "Different time zones.", kr: "다른 시간대 속에 있으면서도,", type: "tap" },
+            { act: "ACT II", en: "Sometimes it feels unreal.", kr: "가끔은 현실감이 없을 때도 있어요.", type: "tap" },
+            { act: "ACT II", en: "But somehow, it feels steady.", kr: "그런데도 이상하게 안정감이 있어요.", type: "tap" },
+            { act: "ACT II", en: "Like we’re standing in the same moment.", kr: "마치 같은 순간에 서 있는 것처럼요.", type: "tap" },
+            { act: "ACT II", en: "Not rushing.", kr: "서두르지 않고,", type: "tap" },
+            { act: "ACT II", en: "Just being present.", kr: "그냥 존재하는 느낌으로.", type: "tap", hideImg: true },
+
+            { act: "ACT III", en: "If you’re still here,", kr: "아직 여기 있다면,", type: "tap" },
+            { act: "ACT III", en: "still reading this slowly,", kr: "이 글을 천천히 읽고 있다면,", type: "tap" },
+            { act: "ACT III", en: "I want you to know something.", kr: "한 가지는 꼭 전하고 싶어요.", type: "tap" },
+            { act: "ACT III", en: "This isn’t meant to impress you.", kr: "이건 감동을 주려는 게 아니에요.", type: "tap" },
+            { act: "ACT III", en: "And it’s not meant to rush you.", kr: "당신을 재촉하려는 것도 아니에요.", type: "tap" },
+            { act: "ACT III", en: "I just wanted to be honest.", kr: "그냥 솔직해지고 싶었어요.", type: "tap" },
+            { act: "ACT III", en: "Because honesty feels safer than silence.", kr: "침묵보다 솔직함이 더 안전하게 느껴져서요.", type: "tap" },
+            { act: "ACT III", en: "And you felt safe to be honest with.", kr: "그리고 당신은 솔직해져도 괜찮은 사람이었어요.", type: "tap" },
+            { act: "ACT III", en: "That mattered more than you know.", kr: "그건 생각보다 훨씬 큰 의미였어요.", type: "tap" },
+            { act: "ACT III", en: "So I stayed.", kr: "그래서 나는 머물렀어요.", type: "tap" },
+
+            { act: "ACT IV", en: "Somewhere along the way,", kr: "어느 순간부터,", type: "tap", img: "me" },
+            { act: "ACT IV", en: "I started caring more than I expected.", kr: "예상보다 더 마음이 쓰이기 시작했고,", type: "tap" },
+            { act: "ACT IV", en: "That scared me a little.", kr: "그게 조금은 무서웠어요.", type: "tap" },
+            { act: "ACT IV", en: "But I didn’t stop it.", kr: "그래도 멈추지는 않았어요.", type: "tap" },
+            { act: "ACT IV", en: "Because it felt real.", kr: "진짜처럼 느껴졌거든요.", type: "tap" },
+            { act: "ACT IV", en: "I’m falling for you.", kr: "나는 당신에게 점점 빠져들고 있어요.", type: "swipe" },
+            { act: "ACT IV", en: "Quietly.", kr: "조용히,", type: "tap" },
+            { act: "ACT IV", en: "Honestly.", kr: "솔직하게.", type: "tap" },
+            { act: "ACT IV", en: "Without asking for anything in return.", kr: "아무것도 바라지 않으면서.", type: "tap" },
+            { act: "ACT IV", en: "Just acknowledging what’s already there.", kr: "이미 존재하는 마음을 인정하는 것뿐이에요.", type: "tap", hideImg: true },
+
+            { act: "ACT V", en: "Even if the world breaks,", kr: "세상이 망가진다 해도,", type: "tap" },
+            { act: "ACT V", en: "where everything feels unfinished,", kr: "모든 게 미완성처럼 느껴지는 곳에서도,", type: "tap" },
+            { act: "ACT V", en: "love still finds its way.", kr: "사랑은 결국 길을 찾아요.", type: "tap" },
+            { act: "ACT V", en: "Even if things decay,", kr: "모든 것이 조금씩 무너져도,", type: "tap" },
+            { act: "ACT V", en: "even if nothing feels perfect,", kr: "완벽한 게 하나도 없어 보여도,", type: "tap" },
+            { act: "ACT V", en: "I would still choose this feeling.", kr: "나는 이 마음을 선택할 거예요.", type: "tap" },
+            { act: "ACT V", en: "A quiet kind of love.", kr: "조용한 종류의 사랑.", type: "tap" },
+            { act: "ACT V", en: "One that survives.", kr: "끝까지 남는 사랑.", type: "tap" },
+
+            { act: "ACT VI", en: "Today is Valentine’s Day.", kr: "오늘은 발렌타인 데이예요.", type: "tap" },
+            { act: "ACT VI", en: "And I wanted to be clear.", kr: "그래서 분명히 말하고 싶었어요.", type: "tap" },
+            { act: "ACT VI", en: "Happy Valentine’s Day, Sumi Lee.", kr: "발렌타인 데이 축하해요, 수미 리.", type: "hold" },
+            { act: "ACT VI", en: "You matter to me.", kr: "당신은 나에게 정말 소중한 사람이에요.", type: "tap" },
+            { act: "ACT VI", en: "Not as an idea.", kr: "막연한 생각이 아니라,", type: "tap" },
+            { act: "ACT VI", en: "But as a person.", kr: "한 사람으로서요.", type: "tap" },
+            { act: "ACT VI", en: "No pressure.", kr: "부담은 없었으면 해요.", type: "tap" },
+            { act: "ACT VI", en: "Just honesty.", kr: "그냥 솔직함일 뿐이에요.", type: "tap" },
+
+            { act: "ACT VII", en: "This was made quietly,", kr: "이건 조용히 만들었어요.", type: "tap" },
+            { act: "ACT VII", en: "with care.", kr: "정성을 담아서.", type: "tap" },
+            { act: "ACT VII", en: "And more thought than words.", kr: "말보다 더 많은 생각으로.", type: "tap" },
+            { act: "ACT VII", en: "Whenever you’re ready,", kr: "당신이 준비됐을 때,", type: "tap" },
+            { act: "ACT VII", en: "I’ll be here.", kr: "나는 여기 있을게요.", type: "tap" },
+            { act: "ACT VII", en: "— Lara Setia Ageng S.S", kr: "Jakarta, February 2026", type: "end" }
+        ];
+
+        let currentIdx = 0;
+        let busy = false;
+
+        function initStory() {
+            document.getElementById('gate').style.display = 'none';
+            document.getElementById('music').play();
+            initParticles();
+            render();
+        }
+
+        function render() {
+            if(busy || currentIdx >= script.length) return;
+            busy = true;
+
+            const scene = script[currentIdx];
+            const textBox = document.getElementById('text-engine');
+            const choiceBox = document.getElementById('choice-box');
+            const hint = document.getElementById('hint');
+            
+            // Fade out current text
+            textBox.classList.remove('active');
+            
+            // Glare effect
+            triggerGlare();
+
+            setTimeout(() => {
+                // Update Texts
+                document.getElementById('header-ui').innerText = scene.act;
+                document.getElementById('en-text').innerText = scene.en;
+                document.getElementById('kr-text').innerText = scene.kr;
+                
+                // Images Logic
+                if(scene.hideImg) {
+                    document.getElementById('img-her').classList.remove('active');
+                    document.getElementById('img-me').classList.remove('active');
+                }
+                if(scene.img === 'her') document.getElementById('img-her').classList.add('active');
+                if(scene.img === 'me') document.getElementById('img-me').classList.add('active');
+
+                // Input Hints
+                choiceBox.style.display = 'none';
+                if(scene.type === "tap") hint.innerText = "TAP TO PROGRESS";
+                if(scene.type === "swipe") hint.innerText = "SWIPE UP";
+                if(scene.type === "hold") hint.innerText = "PRESS AND HOLD";
+                if(scene.type === "choice") {
+                    hint.innerText = "MAKE A CHOICE";
+                    document.getElementById('opt1').innerText = scene.opt[0];
+                    document.getElementById('opt2').innerText = scene.opt[1];
+                    choiceBox.style.display = 'flex';
+                }
+                if(scene.type === "end") {
+                    hint.style.display = 'none';
+                    const sig = document.getElementById('final-sig');
+                    sig.style.display = 'block';
+                    setTimeout(() => sig.style.opacity = 1, 100);
+                }
+
+                textBox.classList.add('active');
+                busy = false;
+            }, 800);
+        }
+
+        function nextScene() {
+            if(!busy && script[currentIdx].type !== "end") {
+                currentIdx++;
+                render();
+            }
+        }
+
+        // --- GESTURE LISTENERS ---
+        window.addEventListener('click', (e) => {
+            if(busy) return;
+            if(script[currentIdx].type === "tap" && e.target.tagName !== 'BUTTON') nextScene();
+        });
+
+        let touchY = 0;
+        window.addEventListener('touchstart', e => touchY = e.touches[0].clientY);
+        window.addEventListener('touchend', e => {
+            let diff = touchY - e.changedTouches[0].clientY;
+            if(script[currentIdx].type === "swipe" && diff > 50) nextScene();
+        });
+
+        let holdTimer;
+        window.addEventListener('touchstart', () => {
+            if(script[currentIdx].type === "hold") holdTimer = setTimeout(nextScene, 1500);
+        });
+        window.addEventListener('touchend', () => clearTimeout(holdTimer));
+
+        // --- VISUAL ENGINES ---
+        function triggerGlare() {
+            const g = document.getElementById('glare');
+            g.style.animation = 'none';
+            void g.offsetWidth; 
+            g.style.animation = 'sweep 3s ease-out forwards';
+        }
+
+        const canvas = document.getElementById('canvas-bg');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        function initParticles() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            for(let i=0; i<150; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 1.5,
+                    speed: Math.random() * 0.3 + 0.1,
+                    opacity: Math.random() * 0.5
+                });
+            }
+            tick();
+        }
+
+        function tick() {
+            ctx.clearRect(0,0,canvas.width, canvas.height);
+            ctx.fillStyle = "rgba(212, 175, 55, 0.4)";
+            particles.forEach(p => {
+                p.y -= p.speed;
+                if(p.y < 0) p.y = canvas.height;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+                ctx.fill();
+            });
+            requestAnimationFrame(tick);
+        }
+    </script>
+</body>
+</html>
